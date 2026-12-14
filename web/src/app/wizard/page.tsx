@@ -162,6 +162,12 @@ export default function WizardPage() {
   );
   const [runnerConfig, setRunnerConfig] = useState<Record<string, unknown>>({});
   const [createdBotUuid, setCreatedBotUuid] = useState<string | null>(null);
+  const [savedGWPad, setSavedGWPad] = useState<{
+    id: string;
+    config: Record<string, unknown>;
+    enabled: boolean;
+  } | null>(null);
+  const [savingGWPad, setSavingGWPad] = useState(false);
   const botDraft = useRef<WizardDraft | null>(null);
   const botOperationPending = useRef(false);
   const [createdPipelineUuid, setCreatedPipelineUuid] = useState<string | null>(
@@ -401,6 +407,13 @@ export default function WizardPage() {
             // Restore bot name from fetched bot data
             setBotName(botData.bot.name);
             setAdapterConfig(configToRestore);
+            if (restoredAdapter === 'gwpad') {
+              setSavedGWPad({
+                id: progress.created_bot_uuid,
+                config: restoredConfig,
+                enabled: Boolean(botData.bot.enable),
+              });
+            }
 
             // Restore webhook URLs
             const runtimeValues = botData.bot.adapter_runtime_values as
@@ -945,6 +958,13 @@ export default function WizardPage() {
         setCreatedPipelineUuid(previewPipelineUuid);
       }
       setBotSaved(true);
+      if (selectedAdapter === 'gwpad') {
+        setSavedGWPad({
+          id: createdBotUuid,
+          config: configToSave,
+          enabled: true,
+        });
+      }
       if (selectedAdapter === 'web_page_bot') {
         setPageBotPreviewRequest((request) => request + 1);
       }
@@ -997,6 +1017,42 @@ export default function WizardPage() {
     t,
     saveProgress,
   ]);
+
+  const gwpadBot = savedGWPad?.id === createdBotUuid ? savedGWPad : null;
+  const hasGWPadToken =
+    typeof adapterConfig.access_token === 'string' &&
+    Boolean(adapterConfig.access_token.trim());
+  const gwpadConnectionSaved =
+    hasGWPadToken &&
+    !!gwpadBot &&
+    !gwpadAccountChanged(gwpadBot.config, adapterConfig);
+
+  const handleSaveGWPadConnection = async () => {
+    if (
+      !createdBotUuid ||
+      selectedAdapter !== 'gwpad' ||
+      !hasGWPadToken ||
+      botOperationPending.current
+    )
+      return;
+    botOperationPending.current = true;
+    setSavingGWPad(true);
+    try {
+      await httpClient.updateBot(createdBotUuid, {
+        adapter_config: adapterConfig,
+      });
+      setSavedGWPad({
+        id: createdBotUuid,
+        config: adapterConfig,
+        enabled: gwpadBot?.enabled ?? false,
+      });
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSavingGWPad(false);
+      botOperationPending.current = false;
+    }
+  };
 
   const handleMessageReceived = useCallback(() => {
     if (messageReceived) return;
@@ -1241,6 +1297,11 @@ export default function WizardPage() {
             preparingDefault={preparingDefault}
             defaultPreparationProgress={defaultPreparationProgress}
             botSaved={botSaved}
+            gwpadConnectionSaved={gwpadConnectionSaved}
+            gwpadEnabled={gwpadBot?.enabled ?? false}
+            canSaveGWPad={hasGWPadToken}
+            savingGWPad={savingGWPad}
+            onSaveGWPadConnection={handleSaveGWPadConnection}
             pageBotPreviewRequest={pageBotPreviewRequest}
             messageReceived={messageReceived}
             requiresMessageVerification
@@ -1606,6 +1667,11 @@ function StepBotConfig({
   preparingDefault,
   defaultPreparationProgress,
   botSaved,
+  gwpadConnectionSaved,
+  gwpadEnabled,
+  canSaveGWPad,
+  savingGWPad,
+  onSaveGWPadConnection,
   pageBotPreviewRequest,
   messageReceived,
   requiresMessageVerification,
@@ -1624,6 +1690,11 @@ function StepBotConfig({
   preparingDefault: boolean;
   defaultPreparationProgress: number;
   botSaved: boolean;
+  gwpadConnectionSaved: boolean;
+  gwpadEnabled: boolean;
+  canSaveGWPad: boolean;
+  savingGWPad: boolean;
+  onSaveGWPadConnection: () => void;
   pageBotPreviewRequest: number;
   messageReceived: boolean;
   requiresMessageVerification: boolean;
@@ -1850,7 +1921,7 @@ function StepBotConfig({
               <Button
                 size="sm"
                 onClick={onSaveBot}
-                disabled={isSavingBot}
+                disabled={isSavingBot || savingGWPad}
                 className={cn(
                   'relative w-full shrink-0 overflow-hidden sm:w-auto',
                   preparingDefault && 'disabled:opacity-100',
@@ -1886,17 +1957,33 @@ function StepBotConfig({
             </CardHeader>
             {adapterConfigItems.length > 0 && (
               <CardContent>
-                {selectedAdapterName === 'gwpad' &&
-                  createdBotUuid &&
-                  botSaved && (
-                    <div className="mb-3">
+                {selectedAdapterName === 'gwpad' && createdBotUuid && (
+                  <div className="mb-3 space-y-2">
+                    {gwpadConnectionSaved ? (
                       <GWPadLogin
                         key={createdBotUuid}
                         id={createdBotUuid}
-                        enabled
+                        enabled={gwpadEnabled}
                       />
-                    </div>
-                  )}
+                    ) : (
+                      <>
+                        <p className="text-sm text-muted-foreground">
+                          填写账号访问令牌并保存连接，即可选择 iPad 或 Mac
+                          扫码。
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={!canSaveGWPad || savingGWPad || isSavingBot}
+                          onClick={onSaveGWPadConnection}
+                        >
+                          {savingGWPad ? '正在保存连接…' : '保存 GWPad 连接'}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                )}
                 <DynamicFormComponent
                   itemConfigList={adapterConfigItems}
                   initialValues={adapterConfigValues as Record<string, object>}
