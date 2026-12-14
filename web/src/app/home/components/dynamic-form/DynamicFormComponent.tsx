@@ -25,6 +25,7 @@ import QrCodeLoginDialog, {
   QrLoginPlatform,
 } from '@/app/home/components/qrcode-login/QrCodeLoginDialog';
 import SlackSetupDialog from '@/app/home/components/qrcode-login/SlackSetupDialog';
+import GWPadCredentials from '@/app/home/bots/GWPadCredentials';
 import QWPadLoginDialog from '@/app/home/components/qrcode-login/QWPadLoginDialog';
 import QWPadAccountPanel from '@/app/home/components/qrcode-login/QWPadAccountPanel';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -769,6 +770,9 @@ function DynamicFormFieldList({
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+      {systemContext?.gwpad === true && (
+        <GWPadCredentials apply={setFormValue} />
+      )}
       {/* QR code login dialog */}
       {qrDialogPlatform === 'slack' ? (
         <SlackSetupDialog

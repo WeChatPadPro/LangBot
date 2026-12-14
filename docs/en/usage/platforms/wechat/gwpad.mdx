@@ -110,9 +110,18 @@ Back up `config/app.conf` and `data/`. Upgrading temporarily interrupts connecti
 ./version.sh
 ```
 
+## Sign in from LangBot
+
+1. Select GWPad and a deployment mode in the wizard or bot settings. Paste an account token or select a saved bot in the same workspace and mode. Switching modes clears the token.
+2. To create a token, use the administrator credential once or leave it blank to open the console. LangBot keeps it out of the bot configuration. A new token consumes a seat. Check the console before retrying a timed-out request.
+3. Save the bot, open QR sign-in and choose iPad or Mac. Check the device label and scan the new code after switching devices. Complete the requested slider, face check or phone confirmation in WeChat. LangBot polls for progress automatically.
+4. Wait for online status. A scan device identifies the QR code used. The current device requires confirmation from the gateway. Check account binding if confirmation times out. Allow synchronization to finish before requesting another code.
+
+Built-in sign-in and token creation use `http://127.0.0.1:18062/api` on the LangBot server or official Cloud. For Docker bridge networking, set `LANGBOT_GWPAD_LOCAL_API_URL=http://host.docker.internal:18062/api` on the LangBot service, recreate it and enter the matching API and WebSocket URLs. Configure another trusted local gateway the same way. Use the gateway console for custom Cloud endpoints.
+
 ## iPad QR sign-in and face verification
 
-**Complete sign-in and identity checks in GWPad.** LangBot connects to an online account. If the account is already online, proceed to the bot settings.
+The following steps cover the alternative GWPad console flow. Skip them if the account is online.
 
 ### Get the sign-in code
 
@@ -142,7 +151,7 @@ Use an authorized account. Keep QR codes, verification links, tokens, identity d
 
 ## Connect an account
 
-1. Sign in to WeChat in the GWPad console. Confirm the account is online and copy its account access token. Keep admin keys out of LangBot.
+1. Have your account token ready or create one in the bot settings.
 2. Open **Bots → Create Bot** and select **Personal WeChat · GWPad (formerly WeChatPadPro)**. Existing WeChatPad bots keep their configuration.
 3. Choose the deployment mode and enter the settings below. Create one bot per account, bind a processing flow and enable the bot.
 

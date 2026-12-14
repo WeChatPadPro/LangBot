@@ -145,3 +145,81 @@ async def test_viewer_cannot_write_adapter_credentials():
     assert response.status_code == 403
     assert (await response.get_json())['code'] == 'permission_denied'
     bot_service.update_bot.assert_not_awaited()
+
+
+@pytest.mark.parametrize('path', ['_/gwpad-token', 'bot-test/gwpad-login'])
+async def test_gwpad_login_routes_require_resource_management(path):
+    client, _ = await create_client(role='viewer')
+    response = await client.post(
+        '/api/v1/platform/bots/' + path, headers={'Authorization': 'Bearer test-token'}, json={'mode': 'mac'}
+    )
+    assert response.status_code == 403
+
+
+async def test_gwpad_token_route_only_issues_for_operator_gateway(monkeypatch):
+    from langbot.pkg.api.http.service import gwpad_login
+
+    issue = AsyncMock(return_value='demo-account')
+    monkeypatch.setattr(gwpad_login, 'issue_token', issue)
+    client, _ = await create_client(role='developer')
+    path = '/api/v1/platform/bots/_/gwpad-token'
+    headers = {'Authorization': 'Bearer test-token'}
+    body = {'mode': 'local', 'admin_token': 'demo-manager', 'api_url': 'https://untrusted.invalid'}
+    denied = await client.post(path, headers=headers, json=body)
+    assert denied.status_code == 400
+    issue.assert_not_awaited()
+    body['api_url'] = gwpad_login.LOCAL_API
+    response = await client.post(path, headers=headers, json=body)
+    assert response.status_code == 200 and response.headers['Cache-Control'] == 'no-store'
+    assert (await response.get_json())['data'] == {'access_token': 'demo-account'}
+    issue.assert_awaited_once_with('local', 'demo-manager')
+
+
+async def test_gwpad_login_router_polls_saved_account_and_switches_device(monkeypatch):
+    from langbot.pkg.api.http.service import gwpad_login
+
+    client, service = await create_client(role='developer')
+    config = {'mode': 'cloud', 'access_token': 'demo-account'}
+    bot = {'uuid': 'bot-test', 'adapter': 'gwpad', 'adapter_config': config}
+    service.get_bot = AsyncMock(return_value=bot)
+    offline = {'Success': False, 'CodeValue': 'SESSION_NOT_BOUND'}
+    qr = {'Success': True, 'Data': {'QrBase64': 'data:image/png;base64,YWJj', 'Uuid': 'private-uuid'}}
+    request = AsyncMock(
+        side_effect=[
+            offline,
+            offline,
+            qr,
+            offline,
+            qr,
+            {
+                'Success': True,
+                'Data': {
+                    'online': True,
+                    'wxid': 'test',
+                    'syncReady': True,
+                    'loginDevice': 'Mac',
+                },
+            },
+        ]
+    )
+    monkeypatch.setattr(gwpad_login.GWPadLogin, 'request', request)
+
+    async def step(**payload):
+        response = await client.post(
+            '/api/v1/platform/bots/bot-test/gwpad-login', headers={'Authorization': 'Bearer test-token'}, json=payload
+        )
+        assert response.status_code == 200 and response.headers['Cache-Control'] == 'no-store'
+        data = (await response.get_json())['data']
+        assert 'private-uuid' not in str(data) and 'demo-account' not in str(data)
+        return data
+
+    assert await step(mode='ipad', status_only=True) == {'state': 'unbound'}
+    first = await step(mode='ipad')
+    second = await step(mode='mac', refresh=True, access_token='ignored')
+    assert (first['qr_device'], second['qr_device']) == ('ipad', 'mac')
+    assert first['session'] != second['session']
+    assert await step(mode='ipad', session=first['session']) == {'state': 'expired'}
+    assert await step(mode='mac', session=second['session']) == {'state': 'online', 'login_device': 'mac'}
+    assert service.get_bot.await_args.kwargs['include_secret'] is True
+    assert all(call.args[0] == ('cloud', 'demo-account') for call in request.await_args_list)
+    assert [call.args[1] for call in request.await_args_list if 'QR' in call.args[1]] == ['GetQR', 'GetQRMac']

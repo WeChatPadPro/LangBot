@@ -19,6 +19,37 @@ class BotsRouterGroup(group.RouterGroup):
         ), 400
 
     async def initialize(self) -> None:
+        from ....service.gwpad_login import GWPadLogin, issue_token, trusted_api
+        from langbot.pkg.cloud.plan_policy import require_workspace_platform
+
+        gwpad_login = GWPadLogin()
+
+        @self.route('/_/gwpad-token', methods=['POST'], permission=Permission.RESOURCE_MANAGE)
+        async def create_gwpad_token(request_context: RequestContext):
+            await require_workspace_platform(self.ap, request_context.workspace_uuid, 'gwpad')
+            body = await quart.request.get_json(silent=True)
+            if not request_context.account_uuid or not isinstance(body, dict):
+                return self.http_status(400, -1, 'invalid_input')
+            if not trusted_api(body.get('mode'), body.get('api_url', '')):
+                return self.http_status(400, 'gwpad_gateway_mismatch', 'GWPad gateway does not match the deployment')
+            token = await issue_token(body.get('mode'), body.get('admin_token'))
+            if not token:
+                return self.http_status(400, -1, 'gwpad_token_creation_failed')
+            response = await quart.make_response(self.success(data={'access_token': token}))
+            response.headers['Cache-Control'] = 'no-store'
+            return response
+
+        @self.route('/<bot_uuid>/gwpad-login', methods=['POST'], permission=Permission.RESOURCE_MANAGE)
+        async def gwpad_login_step(bot_uuid: str, request_context: RequestContext):
+            bot = await self.ap.bot_service.get_bot(request_context, bot_uuid, include_secret=True)
+            if not bot or bot.get('adapter') != 'gwpad':
+                return self.http_status(404, -1, 'bot not found')
+            await require_workspace_platform(self.ap, request_context.workspace_uuid, 'gwpad')
+            result = await gwpad_login.run(request_context, bot, await quart.request.get_json(silent=True))
+            response = await quart.make_response(self.success(data=result))
+            response.headers['Cache-Control'] = 'no-store'
+            return response
+
         @self.route(
             '/_/upgrade-checks',
             methods=['GET'],

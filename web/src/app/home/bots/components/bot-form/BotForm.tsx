@@ -395,6 +395,7 @@ const BotForm = forwardRef<BotFormHandle, BotFormProps>(function BotForm(
   const dynamicFormSystemContext = useMemo(
     () => ({
       bot_uuid: initBotId,
+      gwpad: currentAdapter === 'gwpad',
       webhook_url: webhookUrl,
       onebot_ws_url: webhookUrl
         ? webhookUrl.replace(/^http/, 'ws').replace(/\/$/, '') +
@@ -404,7 +405,7 @@ const BotForm = forwardRef<BotFormHandle, BotFormProps>(function BotForm(
       adapter_config: { title: embedTitle },
       outbound_ips: systemInfo.outbound_ips,
     }),
-    [initBotId, webhookUrl, extraWebhookUrl, embedTitle],
+    [initBotId, webhookUrl, extraWebhookUrl, embedTitle, currentAdapter],
   );
 
   // Group adapters by category for the Select dropdown. Legacy adapters are

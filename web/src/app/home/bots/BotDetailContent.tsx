@@ -1,3 +1,4 @@
+import GWPadLogin from './GWPadLogin';
 import { useUnsavedChanges } from '@/app/home/components/assistant/unsaved-changes';
 import EntityLoadState from '@/components/EntityLoadState';
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -312,6 +313,9 @@ export default function BotDetailContent({ id }: { id: string }) {
           </div>
           {canManage && (
             <div className="flex shrink-0 items-center gap-2">
+              {bot?.adapter === 'gwpad' && !formDirty && (
+                <GWPadLogin key={id} id={id} enabled={botEnabled} />
+              )}
               {activeTab === 'config' && (
                 <AdapterEventDebugDialog
                   key={id}

@@ -49,6 +49,8 @@ import {
   getDefaultValues,
   parseDynamicFormItemType,
 } from '@/app/home/components/dynamic-form/DynamicFormItemConfig';
+import { gwpadAccountChanged } from '@/app/home/bots/gwpad-login-policy';
+import GWPadLogin from '@/app/home/bots/GWPadLogin';
 import DynamicFormComponent from '@/app/home/components/dynamic-form/DynamicFormComponent';
 import { withNewChatRunnerDefaults } from '@/app/home/pipelines/new-chat-runner-defaults';
 import { BotLogListComponent } from '@/app/home/bots/components/bot-log/view/BotLogListComponent';
@@ -1222,7 +1224,16 @@ export default function WizardPage() {
           <StepBotConfig
             adapterConfigItems={selectedAdapterConfig}
             adapterConfigValues={adapterConfig}
-            onAdapterConfigChange={setAdapterConfig}
+            onAdapterConfigChange={(values) => {
+              if (
+                selectedAdapter === 'gwpad' &&
+                gwpadAccountChanged(adapterConfig, values)
+              ) {
+                setBotSaved(false);
+                setMessageReceived(false);
+              }
+              setAdapterConfig(values);
+            }}
             selectedAdapterName={selectedAdapter}
             adapters={adapters}
             createdBotUuid={createdBotUuid}
@@ -1875,12 +1886,24 @@ function StepBotConfig({
             </CardHeader>
             {adapterConfigItems.length > 0 && (
               <CardContent>
+                {selectedAdapterName === 'gwpad' &&
+                  createdBotUuid &&
+                  botSaved && (
+                    <div className="mb-3">
+                      <GWPadLogin
+                        key={createdBotUuid}
+                        id={createdBotUuid}
+                        enabled
+                      />
+                    </div>
+                  )}
                 <DynamicFormComponent
                   itemConfigList={adapterConfigItems}
                   initialValues={adapterConfigValues as Record<string, object>}
                   onSubmit={stableAdapterConfigCb}
                   systemContext={{
                     is_wizard: true,
+                    gwpad: selectedAdapterName === 'gwpad',
                     webhook_url: webhookUrl,
                     onebot_ws_url: webhookUrl
                       ? webhookUrl.replace(/^http/, 'ws').replace(/\/$/, '') +
